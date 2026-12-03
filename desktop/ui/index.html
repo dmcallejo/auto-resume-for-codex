@@ -161,13 +161,24 @@
           <button class="chipbtn" data-add="60">+1h</button>
         </div>
 
-        <div class="foot">
+        <div class="opts">
           <label class="toggle">
             <input id="wake" type="checkbox" />
             <span class="sw" aria-hidden="true"></span>
             <span data-i18n="wake.label"></span>
           </label>
           <span class="info" tabindex="0" role="button" data-i18n-aria="wake.info">i</span>
+          <span id="goal-opt" class="opt">
+            <label class="toggle">
+              <input id="goal" type="checkbox" />
+              <span class="sw" aria-hidden="true"></span>
+              <span data-i18n="goal.label"></span>
+            </label>
+            <span class="info" tabindex="0" role="button" data-i18n-aria="goal.info">i</span>
+          </span>
+        </div>
+
+        <div class="foot">
           <button id="delete" class="del" hidden></button>
           <button id="new" class="link new" hidden data-i18n="action.new" data-i18n-title="action.new_title"></button>
           <span class="grow"></span>

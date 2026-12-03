@@ -67,6 +67,11 @@ enum Cmd {
         /// Request (PowerRequestSystemRequired).
         #[arg(long)]
         keep_awake: bool,
+        /// If Codex stopped the chat's goal at the usage limit, set it back to
+        /// active just before queueing, so the goal carries on after the turn.
+        /// A goal that is paused, blocked or complete is left alone.
+        #[arg(long)]
+        resume_goal: bool,
         /// Attach a file (repeatable). Codex reads it from disk when the prompt
         /// runs, as with a file attached in the Codex app.
         #[arg(long = "file", value_name = "PATH")]
@@ -171,6 +176,7 @@ fn real_main() -> Result<()> {
             in_min,
             after_reset,
             keep_awake,
+            resume_goal,
             files,
             images,
         } => schedule(ScheduleCli {
@@ -188,6 +194,7 @@ fn real_main() -> Result<()> {
             in_min,
             after_reset,
             keep_awake,
+            resume_goal,
             files,
             images,
         }),
@@ -252,6 +259,7 @@ struct ScheduleCli {
     in_min: Option<i64>,
     after_reset: bool,
     keep_awake: bool,
+    resume_goal: bool,
     files: Vec<std::path::PathBuf>,
     images: Vec<std::path::PathBuf>,
 }
@@ -272,6 +280,7 @@ fn schedule(cli: ScheduleCli) -> Result<()> {
         in_min,
         after_reset,
         keep_awake,
+        resume_goal,
         files,
         images,
     } = cli;
@@ -287,6 +296,9 @@ fn schedule(cli: ScheduleCli) -> Result<()> {
     }
     if at.is_some() && in_min.is_some() {
         bail!("use either --at or --in-min, not both");
+    }
+    if resume_goal && new_session {
+        bail!("--resume-goal applies to an existing chat's goal, not to --new-session");
     }
     if after_reset && (at.is_some() || in_min.is_some()) {
         bail!("use --after-reset alone, without --at or --in-min");
@@ -396,6 +408,7 @@ fn schedule(cli: ScheduleCli) -> Result<()> {
         wake_at: None,
         wake_registered: false,
         keep_awake,
+        resume_goal,
         created_at: now,
         updated_at: now,
     };
@@ -438,6 +451,9 @@ fn schedule(cli: ScheduleCli) -> Result<()> {
         }
         println!("  keep Codex open; write a prompt that needs no questions or permissions.");
     }
+    if resume_goal {
+        println!("  goal: resumed first if Codex stopped it at the usage limit");
+    }
     if keep_awake {
         println!(
             "  keep awake: yes (while `run` waits, plus 5 min after queueing; cannot wake a sleeping machine)"
@@ -468,8 +484,8 @@ fn list() -> Result<()> {
         return Ok(());
     }
     println!(
-        "{:<10} {:<13} {:<17} {:<17} {:<11} {:<4} {}",
-        "ID", "STATE", "FIRE AT", "STAGGER", "KIND", "WAKE", "THREAD"
+        "{:<10} {:<13} {:<17} {:<17} {:<11} {:<4} {:<4} {}",
+        "ID", "STATE", "FIRE AT", "STAGGER", "KIND", "WAKE", "GOAL", "THREAD"
     );
     for s in schedules {
         let fire = s
@@ -488,13 +504,14 @@ fn list() -> Result<()> {
             None => s.thread_id.clone(),
         };
         println!(
-            "{:<10} {:<13} {:<17} {:<17} {:<11} {:<4} {}",
+            "{:<10} {:<13} {:<17} {:<17} {:<11} {:<4} {:<4} {}",
             short(&s.id),
             s.state.as_str(),
             fire,
             stagger,
             s.fire_kind.as_str(),
             if s.keep_awake { "yes" } else { "no" },
+            if s.resume_goal { "yes" } else { "no" },
             target
         );
         if let Some(ns) = &s.new_session {

@@ -21,7 +21,7 @@ const el = {
   menu: $("when-menu"), menuReset: $("menu-reset"), menuAt: $("menu-at"),
   queue: $("queue"), queueLabel: $("queue-label"), dirty: $("dirty"), kbd: $("kbd"),
   picker: $("picker"), day: $("day"), hh: $("hh"), mm: $("mm"),
-  wake: $("wake"), del: $("delete"), newBtn: $("new"), listToggle: $("list-toggle"),
+  wake: $("wake"), goal: $("goal"), goalOpt: $("goal-opt"), del: $("delete"), newBtn: $("new"), listToggle: $("list-toggle"),
   listWrap: $("list-wrap"), list: $("list"), toast: $("toast"),
   attAdd: $("att-add"), attRow: $("att-row"), attMore: $("att-more"),
   preview: $("preview"), pvImg: $("pv-img"), pvCap: $("pv-cap"), pvClose: $("pv-close"),
@@ -1406,6 +1406,8 @@ function renderNsSummary() {
   if (!el.nsSummary) return;
   el.nsFolder.hidden = !newSession;
   el.nsSummary.hidden = !newSession;
+  // Resuming a stopped goal only applies to an existing chat.
+  el.goalOpt.hidden = newSession;
   // The prompt's ⓘ: for a new session, how its first turn runs.
   const info = document.querySelector(".prompt-info");
   info.setAttribute("aria-label", t(newSession ? "ns.turn1_note" : "prompt.info"));
@@ -1822,6 +1824,7 @@ function snapshot() {
     timing,
     timing === "at" && atDate ? atDate.getTime() : 0,
     el.wake.checked,
+    !newSession && el.goal.checked,
     attKeys(),
   ]);
 }
@@ -1872,12 +1875,14 @@ function loadForm(s) {
       atAuto = false;
     }
     el.wake.checked = Boolean(s.keep_awake);
+    el.goal.checked = Boolean(s.resume_goal);
   } else {
     setPromptText(newSession ? "" : t("prompt.default"));
     timing = store.get("timing", "after_reset") === "at" ? "at" : "after_reset";
     atDate = timing === "at" ? defaultAt() : null;
     atAuto = timing === "at";
     el.wake.checked = Boolean(store.get("wake", false));
+    el.goal.checked = Boolean(store.get("goal", false));
     if (newSession) {
       nsModel = "";
       nsEffort = "";
@@ -1928,6 +1933,7 @@ function saveDraft() {
     atDate: atDate ? atDate.getTime() : null,
     atAuto,
     wake: el.wake.checked,
+    goal: el.goal.checked,
     atts: atts.map((a) => ({ ...a })),
   });
 }
@@ -1964,6 +1970,7 @@ function restoreDraft(id) {
   atDate = d.atDate != null ? new Date(d.atDate) : null;
   atAuto = d.atAuto;
   el.wake.checked = d.wake;
+  el.goal.checked = Boolean(d.goal);
   // Without its schedule, saved items can't be kept by position: a file is added again by its
   // path, a loaded image by its data, and an image that was never loaded is dropped.
   const items = d.atts.map((a) => ({ ...a, imagePromise: null }));
@@ -2742,6 +2749,10 @@ el.wake.addEventListener("change", () => {
   if (!editing) store.set("wake", el.wake.checked);
   renderDirty();
 });
+el.goal.addEventListener("change", () => {
+  if (!editing) store.set("goal", el.goal.checked);
+  renderDirty();
+});
 
 el.queue.addEventListener("click", async () => {
   const saved = promptSaved();
@@ -2774,6 +2785,8 @@ el.queue.addEventListener("click", async () => {
     timing,
     at,
     keep_awake: el.wake.checked,
+    // A new session has no goal of its own to resume yet.
+    resume_goal: !newSession && el.goal.checked,
     attachments: attInputs(),
   };
   const key = draftKey();
