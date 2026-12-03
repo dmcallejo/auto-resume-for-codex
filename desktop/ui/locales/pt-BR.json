@@ -46,6 +46,8 @@
   "status.deleted": "Excluído",
   "wake.label": "Manter acordado",
   "wake.info": "Impede que o computador entre em repouso até o prompt ser enviado. Se ele entrar em repouso mesmo assim, o prompt é enviado quando ele acordar.",
+  "goal.label": "Retomar meta",
+  "goal.info": "Se o Codex parou a meta deste chat no limite de uso, ela volta a ficar ativa logo antes do envio do prompt, para que a meta continue depois desse turno. Uma meta que você pausou, bloqueada ou concluída não é alterada.",
   "list.count": "{n} agendados",
   "list.after_reset": "Após o reset",
   "error.no_chat": "Escolha um chat primeiro.",

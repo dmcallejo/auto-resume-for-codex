@@ -46,6 +46,8 @@
   "status.deleted": "Eliminado",
   "wake.label": "Mantener activo",
   "wake.info": "Evita que la computadora entre en reposo hasta que se envíe el prompt. Si entra en reposo de todos modos, el prompt se envía al reactivarse.",
+  "goal.label": "Reanudar goal",
+  "goal.info": "Si Codex detuvo el goal de este chat por el límite de uso, lo vuelve a activar justo antes de enviar el prompt, para que el goal siga después de ese turno. Un goal que pausaste, bloqueado o completado no se toca.",
   "list.count": "{n} programados",
   "list.after_reset": "Al reiniciar",
   "error.no_chat": "Primero elige un chat.",

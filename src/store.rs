@@ -120,14 +120,24 @@ impl Store {
                  COMMIT;",
             )?;
         }
+        let has_resume_goal: bool = self
+            .conn
+            .prepare("SELECT 1 FROM pragma_table_info('schedules') WHERE name='resume_goal'")?
+            .exists([])?;
+        if !has_resume_goal {
+            self.conn.execute_batch(
+                "ALTER TABLE schedules ADD COLUMN resume_goal INTEGER NOT NULL DEFAULT 0;",
+            )?;
+        }
         Ok(())
     }
 
     pub fn add(&self, s: &Schedule) -> Result<()> {
         self.conn.execute(
             "INSERT INTO schedules (id, thread_id, message, fire_kind, fire_at, state, attempts,
-             last_error, queue_item_id, wake_at, wake_registered, created_at, updated_at, keep_awake, stagger_at)
-             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15)",
+             last_error, queue_item_id, wake_at, wake_registered, created_at, updated_at, keep_awake, stagger_at,
+             resume_goal)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16)",
             params![
                 s.id,
                 s.thread_id,
@@ -144,6 +154,7 @@ impl Store {
                 ts(s.updated_at),
                 s.keep_awake as i64,
                 s.stagger_at.map(ts),
+                s.resume_goal as i64,
             ],
         )?;
         Ok(())
@@ -166,6 +177,7 @@ impl Store {
             created_at: dt(r.get(11)?),
             updated_at: dt(r.get(12)?),
             keep_awake: r.get::<_, i64>(13)? != 0,
+            resume_goal: r.get::<_, i64>(15)? != 0,
         })
     }
 
@@ -210,10 +222,11 @@ impl Store {
         fire_kind: FireKind,
         fire_at: Option<DateTime<Utc>>,
         keep_awake: bool,
+        resume_goal: bool,
         attachments: &[Attachment],
     ) -> Result<bool> {
         let tx = self.conn.unchecked_transaction()?;
-        if !self.update_pending(id, thread_id, message, fire_kind, fire_at, keep_awake)? {
+        if !self.update_pending(id, thread_id, message, fire_kind, fire_at, keep_awake, resume_goal)? {
             return Ok(false);
         }
         self.conn.execute("DELETE FROM attachments WHERE schedule_id=?1", params![id])?;
@@ -260,7 +273,7 @@ impl Store {
         Ok(())
     }
 
-    const COLS: &'static str = "id, thread_id, message, fire_kind, fire_at, state, attempts, last_error, queue_item_id, wake_at, wake_registered, created_at, updated_at, keep_awake, stagger_at";
+    const COLS: &'static str = "id, thread_id, message, fire_kind, fire_at, state, attempts, last_error, queue_item_id, wake_at, wake_registered, created_at, updated_at, keep_awake, stagger_at, resume_goal";
 
     pub fn list(&self) -> Result<Vec<Schedule>> {
         let sql = format!("SELECT {} FROM schedules ORDER BY created_at DESC", Self::COLS);
@@ -401,6 +414,7 @@ impl Store {
 
     /// Modify a schedule only while it is still pending or waiting for a reset.
     /// Queued/terminal rows are never rewritten.
+    #[allow(clippy::too_many_arguments)]
     pub fn update_pending(
         &self,
         id: &str,
@@ -409,6 +423,7 @@ impl Store {
         fire_kind: FireKind,
         fire_at: Option<DateTime<Utc>>,
         keep_awake: bool,
+        resume_goal: bool,
     ) -> Result<bool> {
         // An after-reset schedule that stays after-reset keeps its pinned fire time:
         // right after a reset the live limits already point to the next window, so
@@ -419,7 +434,7 @@ impl Store {
                  fire_at=CASE WHEN ?4='after_reset' AND fire_kind='after_reset' THEN fire_at ELSE ?5 END,
                  state='pending',
                  keep_awake=?6, stagger_at=NULL, attempts=0, last_error=NULL,
-                 queue_item_id=NULL, updated_at=?7
+                 queue_item_id=NULL, updated_at=?7, resume_goal=?8
              WHERE id=?1 AND state IN ('pending','waiting_reset')",
             params![
                 id,
@@ -429,6 +444,7 @@ impl Store {
                 fire_at.map(ts),
                 keep_awake as i64,
                 Utc::now().timestamp(),
+                resume_goal as i64,
             ],
         )?;
         Ok(n > 0)
@@ -545,6 +561,7 @@ mod tests {
             wake_at: None,
             wake_registered: false,
             keep_awake: false,
+            resume_goal: false,
             created_at: Utc::now(),
             updated_at: Utc::now(),
         }
@@ -589,6 +606,7 @@ mod tests {
                 FireKind::Absolute,
                 Some(when),
                 true,
+                true,
             )
             .unwrap());
         let s = store.list().unwrap().remove(0);
@@ -597,10 +615,11 @@ mod tests {
         assert_eq!(s.fire_kind, FireKind::Absolute);
         assert_eq!(s.fire_at.unwrap().timestamp(), when.timestamp());
         assert!(s.keep_awake);
+        assert!(s.resume_goal);
         assert_eq!(s.state, ScheduleState::Pending);
         assert!(store.claim("s1").unwrap());
         assert!(!store
-            .update_pending("s1", "thread-3", "late", FireKind::AfterReset, None, false)
+            .update_pending("s1", "thread-3", "late", FireKind::AfterReset, None, false, false)
             .unwrap());
     }
 
@@ -615,7 +634,7 @@ mod tests {
         store.set_fire_at("s1", pinned).unwrap();
         // Still after-reset, new text: the pinned time stays.
         assert!(store
-            .update_pending("s1", "thread-1", "edited", FireKind::AfterReset, None, false)
+            .update_pending("s1", "thread-1", "edited", FireKind::AfterReset, None, false, false)
             .unwrap());
         let s = store.list().unwrap().remove(0);
         assert_eq!(s.message, "edited");
@@ -623,12 +642,12 @@ mod tests {
         // Switched to a fixed time: that time replaces it.
         let at = Utc::now() + chrono::Duration::hours(3);
         assert!(store
-            .update_pending("s1", "thread-1", "edited", FireKind::Absolute, Some(at), false)
+            .update_pending("s1", "thread-1", "edited", FireKind::Absolute, Some(at), false, false)
             .unwrap());
         assert_eq!(store.list().unwrap()[0].fire_at.map(|t| t.timestamp()), Some(at.timestamp()));
         // Back to after-reset from a fixed time: no pinned reset yet, the scheduler sets one.
         assert!(store
-            .update_pending("s1", "thread-1", "edited", FireKind::AfterReset, None, false)
+            .update_pending("s1", "thread-1", "edited", FireKind::AfterReset, None, false, false)
             .unwrap());
         assert!(store.list().unwrap()[0].fire_at.is_none());
     }
@@ -665,14 +684,14 @@ mod tests {
         let b = Attachment::Image { name: "b.png".into(), mime: "image/png".into(), data: vec![7] };
         store.add_with(&sample("s1"), &[a.clone()]).unwrap();
         assert!(store
-            .update_pending_with("s1", "thread-1", "edited", FireKind::AfterReset, None, false, &[b.clone(), a.clone()])
+            .update_pending_with("s1", "thread-1", "edited", FireKind::AfterReset, None, false, false, &[b.clone(), a.clone()])
             .unwrap());
         assert_eq!(store.attachments("s1").unwrap(), vec![b, a.clone()]);
         assert_eq!(store.list().unwrap()[0].message, "edited");
         // A schedule that can no longer be edited keeps its attachments as they were.
         assert!(store.claim("s1").unwrap());
         assert!(!store
-            .update_pending_with("s1", "thread-1", "late", FireKind::AfterReset, None, false, &[])
+            .update_pending_with("s1", "thread-1", "late", FireKind::AfterReset, None, false, false, &[])
             .unwrap());
         assert_eq!(store.attachments("s1").unwrap().len(), 2);
     }
@@ -757,6 +776,8 @@ mod tests {
         let s = &store.list().unwrap()[0];
         assert!(s.keep_awake);
         assert!(!s.wake_registered);
+        // Schedules from before the goal opt-in don't touch goals.
+        assert!(!s.resume_goal);
         // Reopening is a no-op.
         drop(store);
         assert!(Store::open_at(&path).unwrap().list().unwrap()[0].keep_awake);

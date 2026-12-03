@@ -46,6 +46,8 @@
   "status.deleted": "Deleted",
   "wake.label": "Keep awake",
   "wake.info": "Keeps the computer from sleeping until the prompt is sent. If it sleeps anyway, the prompt is sent when it wakes.",
+  "goal.label": "Resume goal",
+  "goal.info": "If Codex stopped this chat's goal at the usage limit, sets it back to active just before the prompt is sent, so the goal carries on after that turn. A goal you paused, or that is blocked or complete, is left alone.",
   "list.count": "{n} scheduled",
   "list.after_reset": "After reset",
   "error.no_chat": "Choose a chat first.",

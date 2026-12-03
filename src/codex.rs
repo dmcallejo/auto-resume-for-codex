@@ -372,6 +372,28 @@ impl AppServer {
         }
     }
 
+    /// Read-only `thread/goal/get`: the chat's goal status as Codex names it
+    /// (`active`, `paused`, `blocked`, `usageLimited`, `budgetLimited`, `complete`),
+    /// or None when the chat has no goal.
+    pub fn thread_goal_status(&mut self, thread: &str) -> Result<Option<String>> {
+        let v = self.request("thread/goal/get", json!({ "threadId": thread }), Duration::from_secs(30))?;
+        Ok(goal_status(&v))
+    }
+
+    /// `thread/goal/set` to `active`, with `origin: automatic`. A `user` origin makes
+    /// Codex first write a "user changed the goal" entry into the chat's history, and
+    /// this app-server doesn't have the chat loaded: it would need the history's writer
+    /// lock, which the desktop app holds while the chat is open ("already has an active
+    /// writer"), and the goal would stay stopped. `automatic` only updates the goal.
+    fn activate_thread_goal(&mut self, thread: &str) -> Result<Option<String>> {
+        let v = self.request(
+            "thread/goal/set",
+            json!({ "threadId": thread, "origin": "automatic", "status": "active" }),
+            Duration::from_secs(30),
+        )?;
+        Ok(goal_status(&v))
+    }
+
     pub fn account_type(&mut self) -> Result<String> {
         let v = self.request("account/read", json!({}), Duration::from_secs(30))?;
         Ok(v.get("account")
@@ -493,6 +515,51 @@ fn parse_skills(v: &Value, no_cwd: bool) -> Result<Vec<Skill>> {
     Ok(out)
 }
 
+/// The goal status Codex sets when a goal stops at the usage limit.
+pub const GOAL_USAGE_LIMITED: &str = "usageLimited";
+
+/// What [`resume_usage_limited_goal`] did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GoalResume {
+    /// The chat has no goal.
+    NoGoal,
+    /// The goal is in another state (paused or blocked by the user or the agent,
+    /// complete, ...): left as it is.
+    Left(String),
+    /// The goal was usage-limited and is active again.
+    Resumed,
+}
+
+impl std::fmt::Display for GoalResume {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NoGoal => f.write_str("no goal"),
+            Self::Left(status) => write!(f, "goal left {status}"),
+            Self::Resumed => f.write_str("goal resumed"),
+        }
+    }
+}
+
+/// Set the chat's goal back to active if, and only if, Codex stopped it at the
+/// usage limit. Only that state: a goal the user paused or the agent marked
+/// blocked stays as it is.
+pub fn resume_usage_limited_goal(thread: &str) -> Result<GoalResume> {
+    let mut app = AppServer::start()?;
+    match app.thread_goal_status(thread)? {
+        None => Ok(GoalResume::NoGoal),
+        Some(status) if status != GOAL_USAGE_LIMITED => Ok(GoalResume::Left(status)),
+        Some(_) => match app.activate_thread_goal(thread)? {
+            Some(status) if status == "active" => Ok(GoalResume::Resumed),
+            other => bail!("Codex left the goal {}", other.as_deref().unwrap_or("unknown")),
+        },
+    }
+}
+
+/// `goal.status` of a `thread/goal/get` or `thread/goal/set` result.
+fn goal_status(v: &Value) -> Option<String> {
+    v.get("goal")?.get("status")?.as_str().map(str::to_owned)
+}
+
 fn value_to_str(v: Option<&Value>) -> Option<String> {
     match v {
         Some(Value::String(s)) => Some(s.clone()),
@@ -519,6 +586,14 @@ mod tests {
             Some("00000000-0000-4000-8000-000000000001")
         );
         assert_eq!(parse_item_id("ok"), None);
+    }
+
+    #[test]
+    fn reads_the_goal_status_or_none() {
+        let with = json!({ "goal": { "threadId": "t", "objective": "o", "status": "usageLimited" } });
+        assert_eq!(goal_status(&with).as_deref(), Some(GOAL_USAGE_LIMITED));
+        assert_eq!(goal_status(&json!({ "goal": null })), None);
+        assert_eq!(goal_status(&json!({})), None);
     }
 
     #[test]

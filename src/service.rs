@@ -233,6 +233,7 @@ pub struct ScheduleView {
     pub fire_at: Option<DateTime<Utc>>,
     pub state: String,
     pub keep_awake: bool,
+    pub resume_goal: bool,
     pub created_at: DateTime<Utc>,
     pub attachments: Vec<AttachmentView>,
 }
@@ -246,6 +247,7 @@ fn view(s: &Schedule, attachments: &[crate::attach::Attachment]) -> ScheduleView
         fire_at: s.fire_at,
         state: s.state.as_str().to_string(),
         keep_awake: s.keep_awake,
+        resume_goal: s.resume_goal,
         created_at: s.created_at,
         attachments: attachments.iter().enumerate().map(|(i, a)| attachment_view(i, a)).collect(),
     }
@@ -260,6 +262,10 @@ pub struct NewSchedule {
     /// Local `YYYY-MM-DD HH:MM` or RFC3339; used when timing == "at".
     pub at: Option<String>,
     pub keep_awake: bool,
+    /// Also set the chat's goal back to active if Codex stopped it at the usage limit.
+    /// Omitted by older clients: off.
+    #[serde(default)]
+    pub resume_goal: bool,
     /// Files and images to send with it (`keep` is not valid here).
     #[serde(default)]
     pub attachments: Vec<AttachmentInput>,
@@ -321,6 +327,9 @@ pub struct UpdateSchedule {
     pub timing: String,
     pub at: Option<String>,
     pub keep_awake: bool,
+    /// As in [`NewSchedule`]. Omitted by older clients: off.
+    #[serde(default)]
+    pub resume_goal: bool,
     /// The schedule's full attachment list after the edit (`keep` for existing ones).
     /// Omitted by older clients: then a schedule with attachments is not edited, so
     /// they can't be dropped by a client that doesn't know about them.
@@ -469,6 +478,7 @@ pub fn update_schedule(req: &UpdateSchedule) -> Result<ScheduleView> {
         kind,
         fire_at,
         req.keep_awake,
+        req.resume_goal,
         &next,
     )? {
         bail!("only pending or waiting-for-reset schedules can be edited");
@@ -563,6 +573,7 @@ pub fn create_schedule(req: &NewSchedule) -> Result<CreatedSchedule> {
         wake_at: None,
         wake_registered: false,
         keep_awake: req.keep_awake,
+        resume_goal: req.resume_goal,
         created_at: now,
         updated_at: now,
     };

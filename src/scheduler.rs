@@ -221,8 +221,9 @@ impl Scheduler {
         let app_running = codex::app_running();
         if self.dry_run {
             println!(
-                "[dry-run] {} would queue via codex queue (app_running={app_running})",
-                short(&schedule.id)
+                "[dry-run] {} would queue via codex queue (app_running={app_running}){}",
+                short(&schedule.id),
+                if schedule.resume_goal { ", resuming a usage-limited goal first" } else { "" }
             );
             return Ok(());
         }
@@ -267,6 +268,18 @@ impl Scheduler {
             println!("[failed] {}: {detail}", short(&schedule.id));
             return Ok(());
         }
+        // Opt-in: a goal Codex stopped at the usage limit stays stopped when a message
+        // arrives, so the chat would run one turn and stop. Set it back to active
+        // first; any other goal state is left alone. A failure here doesn't hold the
+        // message back, it is only recorded.
+        let goal_note = if schedule.resume_goal {
+            match codex::resume_usage_limited_goal(&schedule.thread_id) {
+                Ok(r) => format!("; {r}"),
+                Err(e) => format!("; goal not resumed: {e:#}"),
+            }
+        } else {
+            String::new()
+        };
         let text = crate::attach::compose(&schedule.message, &attachments);
         let images: Vec<(&str, &[u8])> =
             attachments.iter().filter_map(crate::attach::Attachment::as_image).collect();
@@ -278,7 +291,7 @@ impl Scheduler {
         match sent {
             Ok(q) => {
                 let detail = format!(
-                    "{}{}; app_running={app_running}; runs when Codex is open{}",
+                    "{}{}; app_running={app_running}; runs when Codex is open{}{goal_note}",
                     if images.is_empty() { "codex queue: " } else { "" },
                     q.stdout,
                     if app_running {
@@ -295,7 +308,7 @@ impl Scheduler {
                     Some(&detail),
                     q.item_id.as_deref(),
                 )?;
-                println!("[queued] {}: {}", short(&schedule.id), q.stdout);
+                println!("[queued] {}: {}{goal_note}", short(&schedule.id), q.stdout);
             }
             Err(QueueError::TimedOut(msg)) => {
                 self.finish(schedule, ScheduleState::Unknown, "unknown", Some(&msg), None)?;
@@ -448,6 +461,7 @@ mod tests {
             wake_at: None,
             wake_registered: false,
             keep_awake: false,
+            resume_goal: false,
             created_at: base + Duration::seconds(created_secs),
             updated_at: base,
         }

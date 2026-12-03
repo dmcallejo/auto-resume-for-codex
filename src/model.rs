@@ -87,6 +87,9 @@ pub struct Schedule {
     pub wake_registered: bool,
     /// Hold a no-admin keep-awake assertion while `run` waits for this schedule.
     pub keep_awake: bool,
+    /// When sending, also set the chat's goal back to active if Codex stopped it at
+    /// the usage limit (`usage_limited`). Opt-in; other goal states are left alone.
+    pub resume_goal: bool,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }

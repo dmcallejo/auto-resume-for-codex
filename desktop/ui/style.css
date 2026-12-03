@@ -690,7 +690,17 @@ svg.cube { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-w
   color: var(--faint);
   font-size: 12px;
 }
-.toggle { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+/* send options (keep awake, resume goal): their own row, so the footer keeps its room */
+.opts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  color: var(--faint);
+  font-size: 12px;
+}
+.opts .info + .toggle { margin-left: 10px; }
+.toggle { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
 .toggle input { position: absolute; opacity: 0; pointer-events: none; }
 .sw { position: relative; width: 24px; height: 14px; border-radius: 7px; background: var(--line); transition: background var(--fast); }
 .sw::after {

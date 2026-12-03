@@ -20,7 +20,7 @@ const el = {
   menu: $("when-menu"), menuReset: $("menu-reset"), menuAt: $("menu-at"),
   queue: $("queue"), queueLabel: $("queue-label"), dirty: $("dirty"), kbd: $("kbd"),
   picker: $("picker"), day: $("day"), hh: $("hh"), mm: $("mm"),
-  wake: $("wake"), del: $("delete"), newBtn: $("new"), listToggle: $("list-toggle"),
+  wake: $("wake"), goal: $("goal"), del: $("delete"), newBtn: $("new"), listToggle: $("list-toggle"),
   listWrap: $("list-wrap"), list: $("list"), toast: $("toast"),
   attAdd: $("att-add"), attRow: $("att-row"), attMore: $("att-more"),
   preview: $("preview"), pvImg: $("pv-img"), pvCap: $("pv-cap"), pvClose: $("pv-close"),
@@ -876,7 +876,7 @@ new ResizeObserver(() => { el.promptLayer.style.height = el.message.offsetHeight
 
 // ---------- form state ----------
 function snapshot() {
-  return JSON.stringify([threadId, promptText().trim(), timing, timing === "at" && atDate ? atDate.getTime() : 0, el.wake.checked, attKeys()]);
+  return JSON.stringify([threadId, promptText().trim(), timing, timing === "at" && atDate ? atDate.getTime() : 0, el.wake.checked, el.goal.checked, attKeys()]);
 }
 
 function renderDirty() {
@@ -908,6 +908,7 @@ function loadForm(s) {
       atAuto = false;
     }
     el.wake.checked = Boolean(s.keep_awake);
+    el.goal.checked = Boolean(s.resume_goal);
   } else {
     // A ready-made prompt, so Queue works without typing (an idea from
     // codex-auto-resume-windows' default continuation message).
@@ -916,6 +917,7 @@ function loadForm(s) {
     atDate = timing === "at" ? defaultAt() : null;
     atAuto = timing === "at";
     el.wake.checked = Boolean(store.get("wake", false));
+    el.goal.checked = Boolean(store.get("goal", false));
   }
   el.queueLabel.textContent = t(s ? "action.update" : "action.queue");
   el.del.hidden = !s;
@@ -957,6 +959,7 @@ function saveDraft() {
     atDate: atDate ? atDate.getTime() : null,
     atAuto,
     wake: el.wake.checked,
+    goal: el.goal.checked,
     atts: atts.map((a) => ({ ...a })),
   });
 }
@@ -983,6 +986,7 @@ function restoreDraft(id) {
   atDate = d.atDate != null ? new Date(d.atDate) : null;
   atAuto = d.atAuto;
   el.wake.checked = d.wake;
+  el.goal.checked = Boolean(d.goal);
   // Without its schedule, saved items can't be kept by position: a file is added again by its
   // path, a loaded image by its data, and an image that was never loaded is dropped.
   const items = d.atts.map((a) => ({ ...a, imagePromise: null }));
@@ -1608,6 +1612,10 @@ el.wake.addEventListener("change", () => {
   if (!editing) store.set("wake", el.wake.checked);
   renderDirty();
 });
+el.goal.addEventListener("change", () => {
+  if (!editing) store.set("goal", el.goal.checked);
+  renderDirty();
+});
 
 el.queue.addEventListener("click", async () => {
   const saved = promptSaved();
@@ -1628,7 +1636,7 @@ el.queue.addEventListener("click", async () => {
   const at = timing === "at"
     ? `${atDate.getFullYear()}-${pad(atDate.getMonth() + 1)}-${pad(atDate.getDate())} ${pad(atDate.getHours())}:${pad(atDate.getMinutes())}`
     : null;
-  const req = { thread_id: threadId, message, timing, at, keep_awake: el.wake.checked, attachments: attInputs() };
+  const req = { thread_id: threadId, message, timing, at, keep_awake: el.wake.checked, resume_goal: el.goal.checked, attachments: attInputs() };
   el.queue.disabled = true;
   try {
     if (editing) {

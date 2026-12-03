@@ -46,6 +46,8 @@
   "status.deleted": "已删除",
   "wake.label": "保持唤醒",
   "wake.info": "在提示发送前阻止电脑休眠。如果电脑仍然休眠，会在唤醒后发送。",
+  "goal.label": "恢复目标",
+  "goal.info": "如果 Codex 因用量上限停止了此聊天的目标，会在发送提示前将其恢复为活动状态，使目标在该轮之后继续。已暂停、受阻或已完成的目标不受影响。",
   "list.count": "{n} 条预约",
   "list.after_reset": "重置后",
   "error.no_chat": "请先选择对话。",

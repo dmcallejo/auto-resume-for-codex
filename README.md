@@ -128,6 +128,11 @@ A few more things:
   it). The prompt keeps skills as text Codex understands: `$name`, or `[$name](path)` for a shared
   name. The list is read again each time the panel opens, so a newly installed skill appears without
   restarting, and pills copied between this panel and Codex's message box paste back as pills.
+- **Goals:** when Codex reaches the usage limit it stops the chat's goal (*usage limited*), and a
+  queued prompt alone runs one turn without restarting it. Turn on **Resume goal** to set such a
+  goal back to active just before the prompt is sent, so it carries on. Only a goal stopped at the
+  usage limit is touched; one you paused, or that is blocked or complete, is left as it is. The log
+  says what happened to the goal.
 - **Moving the pill:** drag it anywhere on the Codex window. Marks on the window's edges show the
   corners and edges it can attach to; the longer blue one is where it attaches. It keeps that place
   as Codex moves or resizes. Keep it near the input box, for example. **Reset position** in the menu
@@ -304,6 +309,9 @@ auto-resume schedule --thread <chat-id> --message "Continue the task." --in-min 
 
 # Also keep an idle computer awake until it's sent (no admin rights)
 auto-resume schedule --thread <chat-id> --message "Continue the task." --in-min 30 --keep-awake
+
+# Also restart the chat's goal if Codex stopped it at the usage limit
+auto-resume schedule --thread <chat-id> --message "Continue the task." --after-reset --resume-goal
 
 # Attach files and images, as in the Codex app's message box (--file and --image repeat)
 auto-resume schedule --thread <chat-id> --message "Review this." --after-reset --file spec.md --image screenshot.png
