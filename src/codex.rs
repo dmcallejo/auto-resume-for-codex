@@ -719,15 +719,32 @@ impl AppServer {
     }
 
     /// Read-only `thread/list`. `source_kinds = None` uses the server default.
+    ///
+    /// Two reads, merged: the default listing (which scans and repairs the session
+    /// files) and the state database's index (`useStateDbOnly`, a stable parameter).
+    /// The default listing can leave out chats the app shows in its sidebar (seen with
+    /// codex-cli 0.173: 16 of 24 chats, newer ones among the missing); the index has
+    /// them. A CLI that rejects the index read still gets the default listing.
     pub fn thread_list(&mut self, source_kinds: Option<&[String]>) -> Result<Vec<ThreadSummary>> {
+        let scanned = self.thread_list_page(source_kinds, false)?;
+        match self.thread_list_page(source_kinds, true) {
+            Ok(indexed) => Ok(merge_thread_lists(scanned, indexed, THREAD_LIST_LIMIT)),
+            Err(_) => Ok(scanned),
+        }
+    }
+
+    fn thread_list_page(&mut self, source_kinds: Option<&[String]>, state_db_only: bool) -> Result<Vec<ThreadSummary>> {
         let mut params = json!({
-            "limit": 100,
+            "limit": THREAD_LIST_LIMIT,
             "sortKey": "updated_at",
             "sortDirection": "desc",
             "archived": false
         });
         if let Some(kinds) = source_kinds {
             params["sourceKinds"] = json!(kinds);
+        }
+        if state_db_only {
+            params["useStateDbOnly"] = json!(true);
         }
         Ok(self.thread_page(params)?.0)
     }
@@ -766,6 +783,24 @@ impl AppServer {
         let out = arr.iter().filter_map(ThreadSummary::from_list_entry).collect();
         Ok((out, next))
     }
+}
+
+/// Page size of each `thread/list` read, and the most chats the picker shows.
+const THREAD_LIST_LIMIT: usize = 100;
+
+/// Both listings in one, each chat once (the default listing's copy wins), newest
+/// first by `updatedAt` as each read is sorted, cut to `limit`.
+fn merge_thread_lists(scanned: Vec<ThreadSummary>, indexed: Vec<ThreadSummary>, limit: usize) -> Vec<ThreadSummary> {
+    let mut seen = std::collections::HashSet::new();
+    let mut out: Vec<ThreadSummary> = scanned
+        .into_iter()
+        .chain(indexed)
+        .filter(|t| seen.insert(t.id.clone()))
+        .collect();
+    // Stable: chats with equal (or no) times keep the order the server gave.
+    out.sort_by(|a, b| b.updated_at.unwrap_or(i64::MIN).cmp(&a.updated_at.unwrap_or(i64::MIN)));
+    out.truncate(limit);
+    out
 }
 
 /// One enabled skill, as `skills/list` describes it. auto-resume never opens `path`:
@@ -1662,6 +1697,40 @@ mod tests {
             Some("00000000-0000-4000-8000-000000000001")
         );
         assert_eq!(parse_item_id("ok"), None);
+    }
+
+    fn thread(id: &str, updated_at: Option<i64>) -> ThreadSummary {
+        ThreadSummary {
+            id: id.into(),
+            name: Some(format!("chat {id}")),
+            preview: None,
+            source: Some("vscode".into()),
+            thread_source: None,
+            updated_at,
+            recency_at: None,
+            cwd: None,
+        }
+    }
+
+    fn ids(list: &[ThreadSummary]) -> Vec<&str> {
+        list.iter().map(|t| t.id.as_str()).collect()
+    }
+
+    #[test]
+    fn merged_list_adds_indexed_chats_once_newest_first() {
+        let scanned = vec![thread("a", Some(30)), thread("c", Some(10))];
+        let indexed = vec![thread("b", Some(20)), thread("a", Some(30)), thread("d", None)];
+        let merged = merge_thread_lists(scanned, indexed, 100);
+        assert_eq!(ids(&merged), ["a", "b", "c", "d"]);
+    }
+
+    #[test]
+    fn merged_list_keeps_the_scanned_copy_and_the_limit() {
+        let mut renamed = thread("a", Some(30));
+        renamed.name = Some("from the index".into());
+        let merged = merge_thread_lists(vec![thread("a", Some(30))], vec![renamed, thread("b", Some(20))], 1);
+        assert_eq!(ids(&merged), ["a"]);
+        assert_eq!(merged[0].name.as_deref(), Some("chat a"));
     }
 
     #[test]
