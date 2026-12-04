@@ -86,17 +86,19 @@ sleeping computer at the scheduled time isn't supported yet (see [Limitations](#
 ### Linux (experimental)
 
 For the official desktop app (`.deb`, installed in `/usr/lib/chatgpt`). Tested on Linux Mint
-(Cinnamon, X11) and Ubuntu 24.04 (GNOME on Wayland, and Cinnamon). For now the
-[command-line tool](#command-line-reference) works on Linux; the desktop app (the pill) follows in a
-later version.
+(Cinnamon, X11); the command-line tool also on Ubuntu 24.04 (GNOME on Wayland, and Cinnamon).
 
-- Codex's window is found through X11 (EWMH). Under Wayland that works while the app runs through
-  XWayland, as it does by default; in its native Wayland mode (`--ozone-platform=wayland`) the window
-  can't be found, which only matters for recognising the open chat. The window title is always "ChatGPT", so the open chat is
-  not recognised yet: pass `--thread`.
+- The pill follows the Codex window through X11 (EWMH). Under Wayland that works while the app runs
+  through XWayland, as it does by default; in its native Wayland mode (`--ozone-platform=wayland`) the
+  window can't be found, so the pill stays hidden; the command-line tool still works.
+- The window title is always "ChatGPT", so the open chat is not recognised yet: pick it from the list,
+  or pass `--thread` to the command-line tool.
 - Keep awake holds `systemd-inhibit` and the desktop session's inhibitor (GNOME, Cinnamon, KDE), as
   browsers do. Like elsewhere, it can't stop a suspend you ask for (lid, power key, menu).
-- No release builds yet: [build it from source](#building-from-source).
+- Open at login writes `~/.config/autostart/auto-resume.desktop`.
+- No release builds or self-update yet: [build it from source](#building-from-source). The desktop
+  app needs WebKitGTK and GTK development packages (on Debian/Ubuntu: `libwebkit2gtk-4.1-dev
+  libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev`).
 
 ## Getting it
 
