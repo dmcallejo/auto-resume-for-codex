@@ -16,6 +16,8 @@ use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 pub mod fallback;
+#[cfg(target_os = "linux")]
+pub mod linux;
 #[cfg(target_os = "macos")]
 pub mod macos;
 #[cfg(windows)]
@@ -323,6 +325,39 @@ pub(crate) fn resolve_codex(exe_name: &str, allow_script: bool) -> Result<PathBu
             dirs.push(PathBuf::from(d));
         }
     }
+    // Desktop-file launches do not necessarily inherit the shell PATH either.
+    #[cfg(target_os = "linux")]
+    {
+        if let Some(home) = std::env::var_os("HOME") {
+            let home = PathBuf::from(home);
+            // `~/.local/bin` is where the standalone installer puts the `codex`
+            // command; the rest are npm/global managers and user-local bins.
+            // Codex's own folder (~/.codex, CODEX_HOME) and the desktop app's
+            // package (/usr/lib/chatgpt) are never searched. Keep this in step
+            // with the README.
+            for rel in [
+                ".local/bin",
+                "bin",
+                ".npm-global/bin",
+                ".local/share/pnpm",
+                ".bun/bin",
+                ".volta/bin",
+                ".asdf/shims",
+                ".local/share/mise/shims",
+                ".nix-profile/bin",
+            ] {
+                dirs.push(home.join(rel));
+            }
+            if let Ok(entries) = std::fs::read_dir(home.join(".nvm/versions/node")) {
+                for entry in entries.flatten() {
+                    dirs.push(entry.path().join("bin"));
+                }
+            }
+        }
+        for d in ["/usr/local/bin", "/usr/bin", "/nix/var/nix/profiles/default/bin"] {
+            dirs.push(PathBuf::from(d));
+        }
+    }
     let path = std::env::join_paths(dirs).ok();
     resolve_codex_in(
         std::env::var_os(CODEX_ENV).as_deref(),
@@ -420,7 +455,12 @@ pub fn current() -> &'static dyn Platform {
         static P: windows::WindowsPlatform = windows::WindowsPlatform;
         &P
     }
-    #[cfg(not(any(target_os = "macos", windows)))]
+    #[cfg(target_os = "linux")]
+    {
+        static P: linux::LinuxPlatform = linux::LinuxPlatform;
+        &P
+    }
+    #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
     {
         static P: fallback::FallbackPlatform = fallback::FallbackPlatform;
         &P
@@ -440,7 +480,12 @@ pub fn gui() -> &'static dyn GuiPlatform {
         static P: windows::WindowsPlatform = windows::WindowsPlatform;
         &P
     }
-    #[cfg(not(any(target_os = "macos", windows)))]
+    #[cfg(target_os = "linux")]
+    {
+        static P: linux::LinuxPlatform = linux::LinuxPlatform;
+        &P
+    }
+    #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
     {
         static P: fallback::FallbackPlatform = fallback::FallbackPlatform;
         &P

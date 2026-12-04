@@ -59,7 +59,8 @@ chat you're already in: no separate app to switch to, no chat IDs to look up, no
 - You can add the chat's Codex skills to the prompt, shown as pills as in Codex.
 - Everything stays on your computer. There's no account, server or telemetry.
 
-**Status:** works on macOS and Windows 11, both tested on real machines. Waking a
+**Status:** works on macOS and Windows 11, both tested on real machines; Linux support is
+[experimental](#linux-experimental). Waking a
 sleeping computer at the scheduled time isn't supported yet (see [Limitations](#limitations)).
 
 ## What you need
@@ -69,7 +70,23 @@ sleeping computer at the scheduled time isn't supported yet (see [Limitations](#
   - macOS: `codex` installed the usual way; the app finds it in common install locations.
   - Windows: `codex.exe`. With an npm install, the app uses the `codex.exe` inside the package
     rather than the `codex.cmd` shim, which can't pass a multi-line prompt safely.
+  - Linux (experimental): `codex` on `PATH` or in `~/.local/bin`, npm/pnpm/bun/volta/nvm bins,
+    `/usr/local/bin` or `/usr/bin`. The CLI bundled inside the desktop app's package is not used
+    on its own; to use it, set `AUTO_RESUME_CODEX=/usr/lib/chatgpt/resources/codex`.
   - If it's somewhere unusual, set `AUTO_RESUME_CODEX` to its full path.
+
+### Linux (experimental)
+
+For the official desktop app (`.deb`, installed in `/usr/lib/chatgpt`). Tested on Linux Mint
+(Cinnamon, X11). For now the [command-line tool](#command-line-reference) works on Linux; the desktop
+app (the pill) follows in a later version.
+
+- Codex's window is found through X11 (EWMH); under Wayland without XWayland it can't be, which only
+  matters for recognising the open chat. The window title is always "ChatGPT", so the open chat is
+  not recognised yet: pass `--thread`.
+- Keep awake holds `systemd-inhibit` and the desktop session's inhibitor (GNOME, Cinnamon, KDE), as
+  browsers do. Like elsewhere, it can't stop a suspend you ask for (lid, power key, menu).
+- No release builds yet: [build it from source](#building-from-source).
 
 ## Getting it
 
