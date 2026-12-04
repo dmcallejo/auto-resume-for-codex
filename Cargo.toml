@@ -29,6 +29,8 @@ windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_Com"
 
 # EWMH window queries over the X11 protocol, in pure Rust (no libxcb needed).
 [target.'cfg(target_os = "linux")'.dependencies]
+# The desktop app's can_write (access(2)).
+libc = "0.2"
 x11rb = { version = "0.13", default-features = false }
 # The desktop session's idle/suspend inhibitor (keep awake); blocking API only.
 zbus = { version = "5", default-features = false, features = ["blocking-api", "async-io"] }

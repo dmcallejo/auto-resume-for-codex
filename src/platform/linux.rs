@@ -111,10 +111,54 @@ impl Platform for LinuxPlatform {
     }
 }
 
-/// The desktop app's OS services (overlay, dialogs, single instance) come in a
-/// follow-up; until then the trait's defaults apply.
 #[cfg(feature = "gui")]
-impl GuiPlatform for LinuxPlatform {}
+impl GuiPlatform for LinuxPlatform {
+    fn activate_codex(&self) -> bool {
+        x11::activate_codex(&self.app_process_names()).unwrap_or(false)
+    }
+
+    fn acquire_single_instance(&self) -> bool {
+        static LOCK: std::sync::OnceLock<std::fs::File> = std::sync::OnceLock::new();
+        if LOCK.get().is_some() {
+            return true;
+        }
+        let dir = std::env::var_os("XDG_RUNTIME_DIR")
+            .map(PathBuf::from)
+            .filter(|d| d.is_dir())
+            .or_else(|| self.data_dir().ok());
+        let Some(dir) = dir else { return true };
+        let _ = std::fs::create_dir_all(&dir);
+        let Ok(file) = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(dir.join("auto-resume-desktop.lock"))
+        else {
+            // No lock file: don't refuse to start over it.
+            return true;
+        };
+        match file.try_lock() {
+            Ok(()) => {
+                // The lock lasts as long as the process keeps the file open.
+                let _ = LOCK.set(file);
+                true
+            }
+            Err(std::fs::TryLockError::WouldBlock) => false,
+            Err(std::fs::TryLockError::Error(_)) => true,
+        }
+    }
+
+    fn can_write(&self, path: &Path) -> bool {
+        use std::os::unix::ffi::OsStrExt;
+        let Ok(c) = std::ffi::CString::new(path.as_os_str().as_bytes()) else { return false };
+        // SAFETY: a valid NUL-terminated path; access(2) only asks.
+        unsafe { libc::access(c.as_ptr(), libc::W_OK) == 0 }
+    }
+
+    fn tell_already_running(&self, text: &str) {
+        eprintln!("{text}");
+    }
+}
 
 /// `$VAR`, else `$HOME/<fallback>`, as the XDG Base Directory spec says.
 fn xdg_dir(var: &str, fallback: &str) -> Option<PathBuf> {
@@ -356,7 +400,9 @@ mod x11 {
     use super::proc;
     use crate::platform::WindowInfo;
     use x11rb::connection::Connection;
-    use x11rb::protocol::xproto::{AtomEnum, ConnectionExt, Window};
+    use x11rb::protocol::xproto::{
+        AtomEnum, ClientMessageEvent, ConnectionExt, EventMask, Window,
+    };
     use x11rb::rust_connection::RustConnection;
 
     struct Session {
@@ -465,6 +511,26 @@ mod x11 {
     pub fn codex_window(names: &[String]) -> Result<Option<WindowInfo>, String> {
         let s = connect()?;
         Ok(s.codex(names).and_then(|w| s.info(w)))
+    }
+
+    /// Ask the window manager to activate Codex's window (EWMH `_NET_ACTIVE_WINDOW`,
+    /// source indication 2 = pager/user action, which window managers honour).
+    #[cfg_attr(not(feature = "gui"), allow(dead_code))]
+    pub fn activate_codex(names: &[String]) -> Result<bool, String> {
+        let s = connect()?;
+        let Some(win) = s.codex(names) else { return Ok(false) };
+        let Some(atom) = s.atom("_NET_ACTIVE_WINDOW") else { return Ok(false) };
+        let event = ClientMessageEvent::new(32, win, atom, [2, x11rb::CURRENT_TIME, 0, 0, 0]);
+        s.conn
+            .send_event(
+                false,
+                s.root,
+                EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY,
+                event,
+            )
+            .map_err(|e| e.to_string())?;
+        s.conn.flush().map_err(|e| e.to_string())?;
+        Ok(true)
     }
 }
 

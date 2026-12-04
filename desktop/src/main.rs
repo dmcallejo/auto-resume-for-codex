@@ -819,6 +819,10 @@ fn place_at(
         ) {
             return Ok(());
         }
+        // No native placement (Linux): place it, then show it as the native path
+        // does, since callers leave showing a closed pill in physical pixels to it.
+        apply(window, &r, false)?;
+        return show_window_now(window);
     }
     apply(window, &r, bounds.logical)
 }
