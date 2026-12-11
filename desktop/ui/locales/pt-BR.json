@@ -148,6 +148,7 @@
   "attach.paste_hint": "ou cole uma captura de tela ({key})",
   "attach.release": "Solte para adicionar {n}",
   "tray.permission": "Conceder Acessibilidade…",
+  "tray.open": "Mostrar auto-resume",
   "tray.reset_position": "Redefinir posição",
   "tray.appearance": "Aparência",
   "tray.appearance.auto": "Sistema",

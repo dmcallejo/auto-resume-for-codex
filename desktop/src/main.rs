@@ -1545,6 +1545,18 @@ fn set_tray_labels(app: tauri::AppHandle, labels: HashMap<String, String>) {
             *m = labels;
         }
     }
+    #[cfg(target_os = "linux")]
+    if let Some(menu) = app.try_state::<LinuxTrayMenu>() {
+        let _ = menu.open.set_text(label(&app, "tray.open", "Show auto-resume"));
+        let _ = menu.quit.set_text(label(&app, "tray.quit", "Quit"));
+    }
+}
+
+/// Linux: the tray's menu items, relabelled when the language changes.
+#[cfg(target_os = "linux")]
+struct LinuxTrayMenu {
+    open: tauri::menu::MenuItem<tauri::Wry>,
+    quit: tauri::menu::MenuItem<tauri::Wry>,
 }
 
 /// The project's page: the only link the app opens (allowed by the policy gate).
@@ -1565,12 +1577,32 @@ fn setup_tray(app: &mut tauri::App) -> tauri::Result<()> {
         false,
     );
     // No menu: either click opens the popover (settings and actions).
-    let tray = TrayIconBuilder::with_id("main")
+    let builder = TrayIconBuilder::with_id("main")
         .icon(icon)
         .icon_as_template(template)
         .tooltip("auto-resume")
-        .on_tray_icon_event(|tray, event| popover::on_tray_event(tray.app_handle(), event))
-        .build(app)?;
+        .on_tray_icon_event(|tray, event| popover::on_tray_event(tray.app_handle(), event));
+    // Linux (AppIndicator): an icon without a menu may not show at all, and clicks
+    // aren't reported, so a short menu opens the popover instead. Its labels come
+    // from the page once it has loaded the language (set_tray_labels).
+    #[cfg(target_os = "linux")]
+    let builder = {
+        use tauri::menu::{Menu, MenuItem};
+        let handle = app.handle();
+        let open = MenuItem::with_id(handle, "open", label(handle, "tray.open", "Show auto-resume"), true, None::<&str>)?;
+        let quit = MenuItem::with_id(handle, "quit", label(handle, "tray.quit", "Quit"), true, None::<&str>)?;
+        let menu = Menu::with_items(handle, &[&open, &quit])?;
+        app.manage(LinuxTrayMenu { open, quit });
+        builder.menu(&menu).on_menu_event(|app, event| match event.id().as_ref() {
+            "open" => popover::open_by_pointer(app),
+            // As the popover's Quit: a new session running inside this app would
+            // stop, so the popover asks first.
+            "quit" if auto_resume::codex::standalone_sessions_running() > 0 => popover::open_by_pointer(app),
+            "quit" => app.exit(0),
+            _ => {}
+        })
+    };
+    let tray = builder.build(app)?;
     // The tray is reference-counted; drop would remove it. Keep it for the app.
     app.manage(tray);
     Ok(())

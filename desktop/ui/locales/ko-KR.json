@@ -148,6 +148,7 @@
   "attach.paste_hint": "또는 스크린샷 붙여넣기({key})",
   "attach.release": "놓으면 {n}개 추가",
   "tray.permission": "손쉬운 사용 권한 허용…",
+  "tray.open": "auto-resume 표시",
   "tray.reset_position": "위치 초기화",
   "tray.appearance": "화면 모드",
   "tray.appearance.auto": "시스템",

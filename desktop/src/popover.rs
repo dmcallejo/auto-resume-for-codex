@@ -1,4 +1,5 @@
-//! The tray popover: what the tray icon opens instead of a menu. Settings apply at
+//! The tray popover: what the tray icon opens instead of a menu (on Linux, through
+//! a short menu, since an AppIndicator icon needs one and reports no clicks). Settings apply at
 //! once; actions run here. It is its own small window ("popover", ui/popover.html)
 //! placed by the tray icon: under it on macOS (menu bar), over it on Windows (taskbar
 //! at the bottom) or wherever the icon's screen edge is. It hides when it loses
@@ -116,11 +117,30 @@ pub fn on_tray_event(app: &tauri::AppHandle, event: TrayIconEvent) {
     let scale = w.scale_factor().unwrap_or(1.0);
     let pos = rect.position.to_physical::<f64>(scale);
     let size = rect.size.to_physical::<f64>(scale);
-    with_place(|p| p.icon = Some((pos.x, pos.y, size.width, size.height)));
+    show_by(app, &w, (pos.x, pos.y, size.width, size.height));
+}
+
+/// Open the popover by the mouse pointer (Linux: the tray's menu opens it, and an
+/// AppIndicator icon reports neither clicks nor where it is). The pointer is still
+/// by the icon, so the card opens on the icon's side of the screen.
+#[cfg(target_os = "linux")]
+pub fn open_by_pointer(app: &tauri::AppHandle) {
+    let Some(w) = window(app) else { return };
+    if w.is_visible().unwrap_or(false) {
+        let _ = w.set_focus();
+        return;
+    }
+    let Ok(p) = app.cursor_position() else { return };
+    show_by(app, &w, (p.x, p.y, 1.0, 1.0));
+}
+
+/// Show the popover by `icon` (physical pixels: x, y, w, h).
+fn show_by(app: &tauri::AppHandle, w: &WebviewWindow, icon: (f64, f64, f64, f64)) {
+    with_place(|p| p.icon = Some(icon));
     // The page refreshes what it shows (settings can change elsewhere, e.g. the
     // login item in System Settings) and reports its height.
     let _ = w.emit("popover-opened", ());
-    place(app, &w);
+    place(app, w);
     with_place(|p| p.shown_at = Some(Instant::now()));
     let _ = w.show();
     let _ = w.set_focus();

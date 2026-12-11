@@ -148,6 +148,7 @@
   "attach.paste_hint": "またはスクリーンショットを貼り付け（{key}）",
   "attach.release": "離すと {n} 件を追加",
   "tray.permission": "アクセシビリティを許可…",
+  "tray.open": "auto-resume を表示",
   "tray.reset_position": "位置をリセット",
   "tray.appearance": "外観",
   "tray.appearance.auto": "システム",
