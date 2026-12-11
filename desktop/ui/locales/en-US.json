@@ -148,6 +148,7 @@
   "attach.paste_hint": "or paste a screenshot ({key})",
   "attach.release": "Release to add {n}",
   "tray.permission": "Grant Accessibility…",
+  "tray.open": "Show auto-resume",
   "tray.reset_position": "Reset position",
   "tray.appearance": "Appearance",
   "tray.appearance.auto": "System",

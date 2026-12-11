@@ -148,6 +148,7 @@
   "attach.paste_hint": "也可以粘贴截图（{key}）",
   "attach.release": "松开即可添加 {n} 个",
   "tray.permission": "授予辅助功能权限…",
+  "tray.open": "显示 auto-resume",
   "tray.reset_position": "重置位置",
   "tray.appearance": "外观",
   "tray.appearance.auto": "跟随系统",
